@@ -1,0 +1,18 @@
+# Auto-HTTPS (Let's Encrypt) for the app hostname, with security headers.
+# {$APP_DOMAIN} is injected from the .env file via the caddy service.
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# HSTS: force HTTPS for a year, include subdomains.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+		# Don't advertise the server software.
+		-Server
+	}
+
+	reverse_proxy librechat:3080
+}

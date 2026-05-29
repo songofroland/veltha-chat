@@ -1,0 +1,22 @@
+# Minimal SearXNG config for internal use by LibreChat.
+# __SEARXNG_SECRET__ is replaced at boot by scripts/startup.sh with a value
+# generated once and stored in Secret Manager.
+use_default_settings: true
+
+server:
+  secret_key: "__SEARXNG_SECRET__"
+  bind_address: "0.0.0.0:8080"
+  # Internal-only service (never exposed publicly), so the bot limiter that
+  # would otherwise block LibreChat's automated queries is disabled.
+  limiter: false
+  image_proxy: true
+
+search:
+  safe_search: 1
+  # JSON is required for LibreChat to consume results.
+  formats:
+    - html
+    - json
+
+ui:
+  static_use_hash: true

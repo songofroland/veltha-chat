@@ -1,0 +1,114 @@
+# Clanker9000 stack. Data lives in named volumes; Docker's data-root is moved
+# onto the persistent disk by scripts/startup.sh, so volumes survive VM rebuilds.
+#
+# Image tags are PINNED on purpose. Before deploying, confirm the latest stable
+# LibreChat tag at https://github.com/danny-avila/LibreChat/releases and bump it.
+
+name: clanker9000
+
+services:
+  librechat:
+    image: ghcr.io/danny-avila/librechat:v0.8.5 # latest stable; fixes Anthropic web-search multi-turn
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      CONFIG_PATH: /app/librechat.yaml
+    volumes:
+      - ./librechat.yaml:/app/librechat.yaml:ro
+      # Branding overrides (uncomment after dropping files in ./branding and redeploying):
+      # - ./../branding/logo.svg:/app/client/public/assets/logo.svg:ro
+      # - ./../branding/favicon-32x32.png:/app/client/public/assets/favicon-32x32.png:ro
+      # - ./../branding/favicon-16x16.png:/app/client/public/assets/favicon-16x16.png:ro
+      # - ./../branding/apple-touch-icon-180x180.png:/app/client/public/assets/apple-touch-icon-180x180.png:ro
+    depends_on:
+      - mongodb
+      - meilisearch
+      - searxng
+    networks:
+      - internal
+      - edge
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 640m
+    cpus: 1.0
+
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    command: ["--quiet", "--bind_ip_all"]
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili_data:/meili_data
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 320m
+
+  searxng:
+    image: searxng/searxng:latest # pin to a dated tag in production
+    restart: unless-stopped
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    mem_limit: 256m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - librechat
+    networks:
+      - edge
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 96m
+
+networks:
+  # internal: app + datastores + search. No published ports, no edge access.
+  internal:
+    driver: bridge
+    internal: false # needs egress (Anthropic API, Firecrawl, SearXNG upstreams)
+  # edge: only Caddy + the librechat HTTP port live here.
+  edge:
+    driver: bridge
+
+volumes:
+  mongo_data:
+  meili_data:
+  caddy_data:
+  caddy_config:

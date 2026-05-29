@@ -1,0 +1,22 @@
+# Secrets and local config (NEVER commit)
+.env
+*.env
+!*.env.example
+*.tfvars
+!*.tfvars.example
+backend.hcl
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+# Keep the provider lock file committed for reproducible builds:
+!.terraform.lock.hcl
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp

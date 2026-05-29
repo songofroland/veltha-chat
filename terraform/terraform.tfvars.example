@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is gitignored.
+
+# Your EXISTING project ID. Confirm with: gcloud projects list
+project_id = "veltha-chat-prod"
+
+# US region (default us-central1). Change if you prefer a coast.
+region = "us-central1"
+zone   = "us-central1-a"
+
+# Sized for ~2 users. Bump to e2-medium if it feels tight.
+machine_type = "e2-small"
+
+# Public hostname (must match the Google OAuth redirect host).
+domain = "chat.veltha.ai"
+
+# Only Google accounts on this domain may sign in.
+allowed_email_domain = "veltha.ai"
+
+# UI / browser-tab name.
+app_title = "Clanker9000"

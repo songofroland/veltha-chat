@@ -1,0 +1,38 @@
+# LibreChat app config. Auth + secrets come from .env; this file holds the
+# things that must be expressed as structured config.
+# Confirm the current schema version at:
+#   https://www.librechat.ai/docs/configuration/librechat_yaml
+version: 1.2.8
+cache: true
+
+interface:
+  customWelcome: "Welcome to Clanker9000"
+
+# Registration is disabled in .env; this restricts the ONLY allowed path
+# (Google social login) to the org domain. Belt-and-suspenders with the
+# OAuth consent screen being set to "Internal".
+registration:
+  socialLogins:
+    - "google"
+  allowedDomains:
+    - "veltha.ai"
+
+# Web search: self-hosted SearXNG for the query, Firecrawl-cloud for scraping.
+# No arbitrary-URL fetcher runs on the VM.
+webSearch:
+  searchProvider: "searxng"
+  searxngInstanceUrl: "${SEARXNG_INSTANCE_URL}"
+  scraperProvider: "firecrawl"
+  firecrawlApiKey: "${FIRECRAWL_API_KEY}"
+  # Reranker: Jina, shared org key injected server-side from Secret Manager.
+  # (v0.8.4 requires a reranker; "none" isn't valid.)
+  rerankerType: "jina"
+  jinaApiKey: "${JINA_API_KEY}"
+  safeSearch: 1
+  scraperTimeout: 7500
+
+# Deep-research / tools later: add MCP servers here, then redeploy.
+# mcpServers:
+#   researcher:
+#     command: "npx"
+#     args: ["-y", "<some-research-mcp-server>"]

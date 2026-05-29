@@ -31,8 +31,14 @@ webSearch:
   safeSearch: 1
   scraperTimeout: 7500
 
-# Deep-research / tools later: add MCP servers here, then redeploy.
-# mcpServers:
-#   researcher:
-#     command: "npx"
-#     args: ["-y", "<some-research-mcp-server>"]
+# MCP servers. Outline knowledge base via Outline's native hosted MCP server
+# (Outline > Settings > AI > MCP server). No subprocess: LibreChat connects
+# directly over HTTP with a bearer token (the Outline personal API key).
+# Both values are injected from Secret Manager (see startup.sh).
+mcpServers:
+  outline:
+    type: streamable-http
+    url: "${OUTLINE_MCP_URL}"
+    headers:
+      Authorization: "Bearer ${OUTLINE_API_KEY}"
+    timeout: 60000

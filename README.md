@@ -1,8 +1,9 @@
 # Clanker9000
 
 Self-hosted [LibreChat](https://github.com/danny-avila/LibreChat) for Veltha, on GCP.
-Claude (Anthropic) via the native API, Google sign-in locked to `@veltha.ai`,
-self-hosted SearXNG web search with Firecrawl-cloud scraping, all defined as
+Claude (Anthropic) via the native API with a shared org key, Google sign-in
+locked to `@veltha.ai`, self-hosted SearXNG web search (Firecrawl-cloud scraping,
+Jina reranking), and the **Outline** knowledge base via MCP, all defined as
 Terraform + Docker Compose.
 
 - **URL:** https://chat.veltha.ai
@@ -22,7 +23,8 @@ Terraform + Docker Compose.
              /    |     \
       [Mongo] [Meili] [SearXNG] -> upstream search engines (internal network)
                   \
-                   Firecrawl-cloud (scraping, off-box) + Anthropic API
+                   Anthropic API · Firecrawl-cloud (scrape) · Jina (rerank)
+                   · Outline MCP (knowledge base, https streamable-http)
 ```
 
 - **Data** lives in Docker named volumes on a **separate persistent disk**
@@ -49,7 +51,7 @@ branding/    logo + favicon overrides (optional)
 - `gcloud` authenticated: `gcloud auth login`
 - Terraform >= 1.6
 - An existing GCP project (`veltha-chat-prod`) with **billing enabled** and Owner/Editor on it
-- A Firecrawl-cloud account and a Google Cloud Console session
+- Accounts/keys for: Anthropic (shared org key), Firecrawl-cloud, Jina (free reranker), Outline (personal API token), and a Google Cloud Console session
 
 ### 1. Bootstrap the Terraform state bucket (once)
 Remote state is shared by the team. The bucket can live in the project itself:
@@ -75,34 +77,45 @@ compose assets. The VM boots and generates its app secrets automatically.
 Note the outputs (static IP, SSH command, secret-population commands).
 
 ### 4. Create the Google OAuth client
-In the **new** project's console → APIs & Services:
+In the project's console → APIs & Services:
 1. OAuth consent screen → **Internal** (this is what restricts login to `@veltha.ai`).
 2. Credentials → Create OAuth client ID → **Web application**.
 3. Authorized redirect URI: `https://chat.veltha.ai/oauth/google/callback`
-4. Store the client id/secret (see `terraform output`):
-   ```bash
-   printf %s 'CLIENT_ID'     | gcloud secrets versions add clanker9000-oauth-client-id     --data-file=- --project <project>
-   printf %s 'CLIENT_SECRET' | gcloud secrets versions add clanker9000-oauth-client-secret --data-file=- --project <project>
-   ```
 
-### 5. Add the Firecrawl key
+### 5. Gather the other credentials
+- **Anthropic** (shared org key): console.anthropic.com → API Keys (`sk-ant-…`).
+- **Firecrawl** (web-search scraping): firecrawl.dev → API key (`fc-…`).
+- **Jina** (web-search reranker, required by LibreChat): jina.ai → API key (`jina_…`).
+- **Outline** (knowledge base via MCP): Outline → Settings → API & Access → personal key (`ol_api_…`). Enable Settings → AI → **MCP server**; the URL is your workspace URL + `/mcp` (e.g. `https://veltha.getoutline.com/mcp`).
+
+### 6. Store the secrets
+Terraform created empty Secret Manager containers in step 3; populate them (skip any you don't use):
 ```bash
-printf %s 'fc-...' | gcloud secrets versions add clanker9000-firecrawl-api-key --data-file=- --project <project>
+P=veltha-chat-prod
+printf %s 'OAUTH_CLIENT_ID'      | gcloud secrets versions add clanker9000-oauth-client-id     --data-file=- --project $P
+printf %s 'OAUTH_CLIENT_SECRET'  | gcloud secrets versions add clanker9000-oauth-client-secret --data-file=- --project $P
+printf %s 'sk-ant-…'             | gcloud secrets versions add clanker9000-anthropic-api-key   --data-file=- --project $P
+printf %s 'fc-…'                 | gcloud secrets versions add clanker9000-firecrawl-api-key   --data-file=- --project $P
+printf %s 'jina_…'               | gcloud secrets versions add clanker9000-jina-api-key        --data-file=- --project $P
+printf %s 'ol_api_…'             | gcloud secrets versions add clanker9000-outline-api-key     --data-file=- --project $P
+printf %s 'https://veltha.getoutline.com/mcp' | gcloud secrets versions add clanker9000-outline-mcp-url --data-file=- --project $P
 ```
+Notes: leave `anthropic-api-key` empty to fall back to per-user keys (entered in the UI). The Outline MCP token grants read+write to your workspace.
 
-### 6. Apply the new secrets + DNS
-- Re-run the startup script so the VM picks up the OAuth/Firecrawl secrets:
+### 7. Apply the secrets + DNS
+- Re-run the startup script so the VM reads the secrets into `.env` and restarts:
   ```bash
   gcloud compute ssh clanker9000 --zone <zone> --project <project> --tunnel-through-iap \
     --command 'sudo google_metadata_script_runner startup'
   ```
 - Create the DNS record from `terraform output dns_record_needed`:
-  `chat.veltha.ai  A  <static-ip>`
+  `chat.veltha.ai  A  <static-ip>` — **DNS-only, not proxied** (a Cloudflare proxy blocks Caddy's cert issuance).
 - Wait a minute for Caddy to obtain the TLS cert (DNS must resolve first).
 
-### 7. First login = admin
+### 8. First login = admin
 Open https://chat.veltha.ai and sign in with Google **immediately** — the first
-account becomes admin. Then paste your Anthropic API key in the UI.
+account becomes admin. Claude works out of the box via the shared key (or each
+user sets their own in the UI if you left `anthropic-api-key` empty).
 
 ---
 
@@ -118,6 +131,13 @@ account becomes admin. Then paste your Anthropic API key in the UI.
 - **Add ChatGPT/Gemini/OpenRouter:** uncomment the relevant block in
   `compose/.env.example`, mirror it into the `.env` generation in
   `scripts/startup.sh`, `terraform apply`, re-run startup.
+- **Rotate any provider key** (Anthropic/Firecrawl/Jina/Outline): add a new
+  version to its `clanker9000-*` secret, then re-run startup. No `terraform apply`
+  needed, that's only for file/resource changes.
+- **Knowledge base (Outline MCP):** configured in `librechat.yaml` under
+  `mcpServers.outline` (native `streamable-http` endpoint, bearer-auth via
+  `OUTLINE_API_KEY`). MCP tools attach to **Agents** in the UI. To swap/add MCP
+  servers, edit that block, `terraform apply`, re-run startup.
 - **Branding:** see `branding/README.md`.
 - **Resize:** change `machine_type` in tfvars, `terraform apply` (brief reboot;
   data is safe on its own disk).
@@ -131,6 +151,10 @@ account becomes admin. Then paste your Anthropic API key in the UI.
   write). The default Compute SA is not used.
 - No arbitrary-URL fetcher runs on the VM (scraping is offloaded to
   Firecrawl-cloud), so the cloud-metadata SSRF class is avoided.
+- The shared **Anthropic key** and all provider keys live only in Secret Manager
+  and the root-only `.env` (chmod 600), never in the repo or Terraform state.
+- The **Outline MCP** token grants read+write to the workspace; scope it down in
+  Outline (or use a limited service account) if you want Claude read-only.
 - `TRUST_PROXY=1` is set so rate-limiting/bans see the real client IP behind Caddy.
 - **If you ever destroy the VM, delete the `chat.veltha.ai` DNS record** to avoid
   subdomain takeover.

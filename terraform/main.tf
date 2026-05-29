@@ -25,6 +25,8 @@ locals {
     "firecrawl-api-key",
     "anthropic-api-key",
     "jina-api-key",
+    "outline-api-key",
+    "outline-mcp-url",
   ]
   all_secrets   = concat(local.generated_secrets, local.provided_secrets)
   secret_prefix = "clanker9000-"

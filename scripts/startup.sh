@@ -121,6 +121,8 @@ ANTHROPIC_API_KEY="$(sec_read anthropic-api-key)"
 [ -n "$ANTHROPIC_API_KEY" ] || ANTHROPIC_API_KEY="user_provided"
 
 JINA_API_KEY="$(sec_read jina-api-key)"
+OUTLINE_API_KEY="$(sec_read outline-api-key)"
+OUTLINE_MCP_URL="$(sec_read outline-mcp-url)"
 
 [ -n "$GOOGLE_CLIENT_ID" ] || log "WARNING: oauth-client-id not set yet (Google login disabled)"
 [ -n "$FIRECRAWL_API_KEY" ] || log "WARNING: firecrawl-api-key not set yet (web scraping disabled)"
@@ -165,6 +167,10 @@ GOOGLE_CALLBACK_URL=/oauth/google/callback
 SEARXNG_INSTANCE_URL=http://searxng:8080
 FIRECRAWL_API_KEY=$FIRECRAWL_API_KEY
 JINA_API_KEY=$JINA_API_KEY
+
+# Outline MCP (knowledge base) — native hosted MCP endpoint + bearer key
+OUTLINE_API_KEY=$OUTLINE_API_KEY
+OUTLINE_MCP_URL=$OUTLINE_MCP_URL
 
 BAN_VIOLATIONS=true
 LOGIN_VIOLATION_SCORE=1

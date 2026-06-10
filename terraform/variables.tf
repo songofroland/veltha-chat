@@ -29,8 +29,8 @@ variable "boot_disk_size_gb" {
 
 variable "data_disk_size_gb" {
   type        = number
-  description = "Persistent data disk size in GB (holds Mongo/Meili/SearXNG volumes). Survives VM re-creation."
-  default     = 30
+  description = "Persistent data disk size in GB. Holds Mongo/Meili/SearXNG volumes AND the bind-mounted containerd image store (see scripts/startup.sh step 4). Survives VM re-creation."
+  default     = 50
 }
 
 variable "domain" {

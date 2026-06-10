@@ -8,7 +8,7 @@ name: clanker9000
 
 services:
   librechat:
-    image: ghcr.io/danny-avila/librechat:v0.8.5 # latest stable; fixes Anthropic web-search multi-turn
+    image: ghcr.io/danny-avila/librechat:v0.8.6 # latest stable
     restart: unless-stopped
     env_file: .env
     environment:

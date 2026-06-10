@@ -68,8 +68,31 @@ fi
 grep -q "$DATA_DIR" /etc/fstab || echo "$DATA_DEV $DATA_DIR ext4 discard,defaults,nofail 0 2" >> /etc/fstab
 mount -a
 
-# --- 4. put Docker's data-root on the persistent disk -----------------------
+# --- 4. relocate /var/lib/containerd onto the persistent disk ---------------
+# Docker 25+ uses the containerd image store, which writes image layers to
+# /var/lib/containerd regardless of Docker's data-root setting. Without this
+# bind-mount, image pulls fill the 20G boot disk. The fstab entry survives
+# VM rebuilds and reboots.
+CONTAINERD_DATA="$DATA_DIR/containerd"
+if ! mountpoint -q /var/lib/containerd; then
+  log "relocating /var/lib/containerd onto the data disk"
+  systemctl stop docker.socket docker containerd || true
+  if [ ! -d "$CONTAINERD_DATA" ]; then
+    mv /var/lib/containerd "$CONTAINERD_DATA"
+  else
+    rm -rf /var/lib/containerd
+  fi
+  mkdir -p /var/lib/containerd
+  mount --bind "$CONTAINERD_DATA" /var/lib/containerd
+  grep -q "$CONTAINERD_DATA /var/lib/containerd" /etc/fstab \
+    || echo "$CONTAINERD_DATA /var/lib/containerd none bind 0 0" >> /etc/fstab
+  systemctl start containerd docker
+fi
+
+# --- 5. put Docker's data-root on the persistent disk -----------------------
 # So named volumes (mongo/meili) survive VM re-creation, with log rotation.
+# Image layers are handled separately by the step 4 bind-mount (containerd
+# image store ignores data-root).
 mkdir -p "$DATA_DIR/docker"
 if [ ! -f /etc/docker/daemon.json ]; then
   mkdir -p /etc/docker
@@ -83,12 +106,12 @@ EOF
   systemctl restart docker
 fi
 
-# --- 5. pull compose assets + branding from the private bucket --------------
+# --- 6. pull compose assets + branding from the private bucket --------------
 mkdir -p "$COMPOSE_DIR" "$APP_DIR/branding"
 gcloud storage rsync -r "gs://$ASSET_BUCKET/compose" "$COMPOSE_DIR"
 gcloud storage rsync -r "gs://$ASSET_BUCKET/branding" "$APP_DIR/branding" || true
 
-# --- 6. secrets: read from Secret Manager, generate the missing app ones ----
+# --- 7. secrets: read from Secret Manager, generate the missing app ones ----
 gen_value() { case "$1" in creds-iv) openssl rand -hex 16 ;; *) openssl rand -hex 32 ;; esac; }
 sec_read() { gcloud secrets versions access latest --secret="$SECRET_PREFIX$1" --project="$PROJECT_ID" 2>/dev/null || true; }
 sec_read_or_gen() {
@@ -127,12 +150,12 @@ OUTLINE_MCP_URL="$(sec_read outline-mcp-url)"
 [ -n "$GOOGLE_CLIENT_ID" ] || log "WARNING: oauth-client-id not set yet (Google login disabled)"
 [ -n "$FIRECRAWL_API_KEY" ] || log "WARNING: firecrawl-api-key not set yet (web scraping disabled)"
 
-# --- 7. inject the SearXNG secret ------------------------------------------
+# --- 8. inject the SearXNG secret ------------------------------------------
 if [ -f "$COMPOSE_DIR/searxng/settings.yml" ]; then
   sed -i "s|__SEARXNG_SECRET__|$SEARXNG_SECRET|g" "$COMPOSE_DIR/searxng/settings.yml"
 fi
 
-# --- 8. render the .env (root-only, never logged) ---------------------------
+# --- 9. render the .env (root-only, never logged) ---------------------------
 umask 077
 cat > "$COMPOSE_DIR/.env" <<EOF
 APP_TITLE=$APP_TITLE
@@ -179,7 +202,7 @@ CONFIG_PATH=/app/librechat.yaml
 EOF
 chmod 600 "$COMPOSE_DIR/.env"
 
-# --- 9. bring up the stack --------------------------------------------------
+# --- 10. bring up the stack -------------------------------------------------
 cd "$COMPOSE_DIR"
 docker compose pull
 docker compose up -d --remove-orphans

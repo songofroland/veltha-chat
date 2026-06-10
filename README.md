@@ -122,9 +122,29 @@ user sets their own in the UI if you left `anthropic-api-key` empty).
 ## Day-2 operations
 
 - **Update LibreChat:** bump the pinned image tag in `compose/docker-compose.yml`
-  (check https://github.com/danny-avila/LibreChat/releases), `terraform apply`,
-  then re-run the startup script (step 6). Pinned tags + manual pulls on purpose;
-  no auto-updater.
+  (check https://github.com/danny-avila/LibreChat/releases) — review the release
+  notes first, especially anything touching MCP, auth, or providers — then from
+  `terraform/`:
+  ```bash
+  terraform apply                                  # syncs docker-compose.yml to the assets bucket
+  eval "$(terraform output -raw rerun_startup_cmd)" # SSHes in, pulls the new image, restarts the stack
+  ```
+  Expect ~1–2 min of downtime while the new container comes up. Verify the
+  running tag afterwards:
+  ```bash
+  gcloud compute ssh clanker9000 --zone us-central1-a --project veltha-chat-prod --tunnel-through-iap \
+    --command 'sudo docker ps --format "{{.Image}}\t{{.Status}}" | grep librechat'
+  ```
+  To roll back, revert the tag in `compose/docker-compose.yml` and repeat. The
+  previous image stays cached on the data disk for instant rollback. Pinned
+  tags + manual pulls on purpose; no auto-updater.
+
+  *Disk headroom:* image pulls extract into the containerd store on the data
+  disk (bind-mounted in `scripts/startup.sh` step 4). A single LibreChat image
+  is ~2–4 GB and you briefly hold two during a swap — the 50 GB default leaves
+  plenty of room. If you ever see `no space left on device` mid-extract, check
+  `df -h /opt/clanker9000/data` and `df -h /`; if the boot disk (`/dev/root`)
+  is full, the containerd bind mount has gone missing and needs to be re-added.
 - **OS patches:** unattended security upgrades are enabled on the VM.
 - **Backups:** the data disk is snapshotted daily (14-day retention).
 - **Logs:** shipped to Cloud Logging via the VM service account.

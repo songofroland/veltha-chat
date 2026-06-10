@@ -8,7 +8,9 @@ name: clanker9000
 
 services:
   librechat:
-    image: ghcr.io/danny-avila/librechat:v0.8.6 # latest stable
+    # TEMPORARY: on dev tag to pick up an unreleased fix. Revert to a pinned
+    # stable tag (ghcr.io/danny-avila/librechat:vX.Y.Z) once the fix ships.
+    image: ghcr.io/danny-avila/librechat-dev:latest
     restart: unless-stopped
     env_file: .env
     environment:
